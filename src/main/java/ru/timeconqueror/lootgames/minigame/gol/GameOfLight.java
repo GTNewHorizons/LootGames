@@ -433,6 +433,7 @@ public class GameOfLight extends BoardLootGame<GameOfLight> {
 
         private boolean feedbackPacketReceived = false;
         private boolean cFeedbackPacketSent = false;
+        private final long startTime = System.nanoTime();
 
         /**
          * Timer in case client can't or don't want to send packet about finishing watching sequence
@@ -460,6 +461,11 @@ public class GameOfLight extends BoardLootGame<GameOfLight> {
             }
 
             displayTime = stage.displayTime;
+        }
+
+        @Override
+        protected void onStart(boolean clientSide) {
+            feedbackWaitTimer.enable();
         }
 
         @Override
@@ -504,7 +510,7 @@ public class GameOfLight extends BoardLootGame<GameOfLight> {
                         cFeedbackPacketSent = true;
                     }
                 } else {
-                    if (feedbackPacketReceived) {
+                    if (feedbackPacketReceived && hasHadTimeToShow()) {
                         // at least one watched the full sequence, switching...
                         switchStage(new StageWaitingForSequence(sequence));
                         return;
@@ -525,6 +531,16 @@ public class GameOfLight extends BoardLootGame<GameOfLight> {
 
         public void onSequenceShown() {
             this.feedbackPacketReceived = true;
+        }
+
+        /**
+         * Same length as the client's show, but in real time, so nobody has to wait for a slow server
+         */
+        private boolean hasHadTimeToShow() {
+            int showTicks = TICKS_PAUSE_BETWEEN_ROUNDS + 2
+                    + sequence.size() * (displayTime + TICKS_PAUSE_BETWEEN_SYMBOLS + 2)
+                    - TICKS_PAUSE_BETWEEN_SYMBOLS;
+            return System.nanoTime() - startTime >= showTicks * 50_000_000L;
         }
 
         @Override
