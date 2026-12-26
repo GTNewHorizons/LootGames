@@ -2,6 +2,7 @@ package ru.timeconqueror.lootgames.common.packet;
 
 import java.io.IOException;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
@@ -106,6 +107,9 @@ public abstract class PacketGameUpdate<T extends IGamePacket> implements IMessag
     public static class Handler<T extends IGamePacket, P extends PacketGameUpdate<T>>
             implements IMessageHandler<P, IMessage> {
 
+        /** The master block is in a corner of the board, so this covers the whole room. */
+        private static final int MAX_DISTANCE = 32;
+
         private final ThreeConsumer<MessageContext, LootGame<?, ?>, T> gameUpdater;
 
         public Handler(ThreeConsumer<MessageContext, LootGame<?, ?>, T> gameUpdater) {
@@ -115,11 +119,17 @@ public abstract class PacketGameUpdate<T extends IGamePacket> implements IMessag
         @Override
         public IMessage onMessage(P packet, MessageContext ctx) {
             World world = getWorld(ctx);
+            if (ctx.side == Side.SERVER
+                    && !isNearby(ctx.getServerHandler().playerEntity, world, packet.getMasterPos())) {
+                return null;
+            }
+
             TileEntity te = WorldExt.getTileEntity(world, packet.getMasterPos());
             if (te instanceof GameMasterTile<?>) {
                 GameMasterTile<?> master = ((GameMasterTile<?>) te);
                 gameUpdater.accept(ctx, master.getGame(), packet.getGamePacket());
-            } else {
+            } else if (ctx.side == Side.CLIENT) {
+                // on the server the game can just be over by the time the packet gets there
                 LootGames.LOGGER.error(
                         "Something went wrong. Can't find TileEntityMaster on pos " + packet.getMasterPos()
                                 + " for packet "
@@ -127,6 +137,11 @@ public abstract class PacketGameUpdate<T extends IGamePacket> implements IMessag
             }
 
             return null;
+        }
+
+        private static boolean isNearby(EntityPlayer player, World world, BlockPos pos) {
+            return player.getDistanceSq(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)
+                    <= MAX_DISTANCE * MAX_DISTANCE && world.blockExists(pos.getX(), pos.getY(), pos.getZ());
         }
 
         @SuppressWarnings("ConstantConditions")

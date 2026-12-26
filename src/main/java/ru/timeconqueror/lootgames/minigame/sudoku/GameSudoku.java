@@ -1,11 +1,16 @@
 package ru.timeconqueror.lootgames.minigame.sudoku;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent.Action;
 
+import cpw.mods.fml.common.eventhandler.Event;
 import lombok.Getter;
 import lombok.Setter;
 import ru.timeconqueror.lootgames.api.minigame.BoardLootGame;
@@ -221,6 +226,25 @@ public class GameSudoku extends BoardLootGame<GameSudoku> {
             sendToNearby(new ChatComponentTranslation("msg.lootgames.sdk.submit_reminder"), NotifyColor.NOTIFY);
             submitReminderSent = true;
         }
+    }
+
+    /** Same rules as a normal click. */
+    public boolean canClick(EntityPlayerMP player, Pos2i pos) {
+        if (pos.getX() < 0 || pos.getX() >= SudokuBoard.SIZE || pos.getY() < 0 || pos.getY() >= SudokuBoard.SIZE) {
+            return false;
+        }
+
+        BlockPos block = convertToBlockPos(pos);
+        int x = block.getX(), y = block.getY(), z = block.getZ();
+        double reach = player.theItemInWorldManager.getBlockReachDistance() + 1;
+        if (player.getDistanceSq(x + 0.5, y + 0.5, z + 0.5) > reach * reach
+                || !player.worldObj.canMineBlock(player, x, y, z)) {
+            return false;
+        }
+
+        PlayerInteractEvent event = ForgeEventFactory
+                .onPlayerInteract(player, Action.RIGHT_CLICK_BLOCK, x, y, z, 1, player.worldObj);
+        return !event.isCanceled() && event.useBlock != Event.Result.DENY;
     }
 
     public void handleEndGameCheck() {
